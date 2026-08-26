@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>超銀河・爆走ゴリラ</title>
+<style>
+    body {
+        margin: 0;
+        overflow: hidden;
+        background-color: #050510;
+        color: white;
+        font-family: 'Impact', sans-serif;
+        user-select: none;
+    }
+    canvas { display: block; }
+    #ui {
+        position: absolute;
+        top: 20px;
+        left: 20px;
+        pointer-events: none;
+        z-index: 10;
+    }
+    #score {
+        font-size: 40px;
+        color: #0ff;
+        text-shadow: 0 0 10px #0ff, 0 0 20px #0ff;
+        letter-spacing: 2px;
+    }
+    #speedometer {
+        font-size: 24px;
+        color: #ff0;
+        margin-top: 5px;
+    }
+    #messageBox {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        font-size: 80px;
+        text-align: center;
+        color: #f0f;
+        text-shadow: 0 0 20px #f0f, 0 0 40px #f0f;
+        display: none;
+        white-space: nowrap;
+        pointer-events: none;
+        z-index: 20;
+    }
+    #startScreen {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        text-align: center;
+        background: rgba(0,0,0,0.8);
+        padding: 40px;
+        border: 4px solid #0ff;
+        border-radius: 20px;
+        box-shadow: 0 0 30px #0ff;
+        cursor: pointer;
+        z-index: 30;
+    }
+    .glitch { animation: glitch 0.2s linear infinite; }
+    @keyframes glitch {
+        0% { transform: translate(0) }
+        20ブラウザひとつで遊べる、爽快感とスピード感に全振りした壮大なバカゲーを作成しました。
+
+タイトルは**『銀河系最強！マッハ・ギョーザ・エクスプレス』**です。
+宇宙空間を超光速で飛び交う巨大な餃子となり、迫り来る「闇のモヤシ帝国」の艦隊を「ラー油キャノン」で粉砕していくシューティングゲームです。無駄にインフレするスコアと、激しい画面の揺れが爽快感を演出します。
+
+以下のコードをコピーして `index.html` として保存し、ブラウザで開くだけですぐに遊べます。GitHub Pages や XREA などの無料ホスティングサービスにサクッとデプロイするのにも最適な軽量シングルファイル構成です。
+
+### 🎮 ゲームの遊び方
+*   **操作:** マウスカーソル（またはスワイプ）で巨大餃子を移動させます。
+*   **攻撃:** フルオートマチック・ラー油キャノン（自動連射）です。
+*   **爽快感:** 敵を倒すたびに画面が激しく揺れ、スコアが「億単位」で爆上がりします。
+*   **㊙️ 隠しコマンド:** もしあなたが「上上下下左右左右BA」という古き良きコマンドを知っているなら、プレイ中にキーボードで入力してみてください。餃子が**黄金の覚醒状態**（ステルスモード解除）に移行します。
+
+---
+
+### 💻 ソースコード (`index.html`)
+
+```html
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>銀河系最強！マッハ・ギョーザ・エクスプレス</title>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #000; color: #fff; font-family: 'Impact', sans-serif; user-select: none; }
+        canvas { display: block; }
+        #ui { position: absolute; top: 10px; left: 20px; pointer-events: none; }
+        #score { font-size: 48px; color: #ffeb3b; text-shadow: 0 0 10px #ff9800; margin: 0; }
+        #message { font-size: 24px; color: #00e5ff; animation: blink 1s infinite; }
+        @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+    </style>
+</head>
+<body>
+
+<div id="ui">
+    <p id="score">SCORE: 0</p>
+    <p id="message">マウスで移動！闇のモヤシを粉砕せよ！</p>
+</div>
+<canvas id="gameCanvas"></canvas>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('score');
+
+    let width, height;
+    function resize() {
+        width = canvas.width = window.innerWidth;
+        height = canvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    // ゲーム状態
+    let score = 0;
+    let frames = 0;
+    let isGolden = false; // 隠しモード用
+    let shakeFactor = 0;
+
+    // プレイヤー（餃子）
+    const player = { x: 100, y: height / 2, size: 40 };
+
+    window.addEventListener('mousemove', (e) => {
+        player.x = e.clientX;
+        player.y = e.clientY;
+    });
+    window.addEventListener('touchmove', (e) => {
+        player.x = e.touches[0].clientX;
+        player.y = e.touches[0].clientY;
+    });
+
+    // パーティクル、弾、敵、背景の星
+    const particles = [];
+    const bullets = [];
+    const enemies = [];
+    const stars = Array.from({length: 200}, () => ({
+        x: Math.random() * width,
+        y: Math.random() * height,
+        speed: Math.random() * 20 + 10
+    }));
+
+    // 隠しコマンド（コナミコマンド）
+    const konamiCode = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a'];
+    let konamiIndex = 0;
+    window.addEventListener('keydown', (e) => {
+        if (e.key === konamiCode[konamiIndex]) {
+            konamiIndex++;
+            if (konamiIndex === konamiCode.length) {
+                isGolden = true;
+                document.getElementById('message').innerText = "！！！覚醒モード：黄金の餃子神！！！";
+                document.getElementById('message').style.color = "#ffd700";
+                shakeFactor = 30; // 大揺れ
+                konamiIndex = 0;
+            }
+        } else {
+            konamiIndex = 0;
+        }
+    });
+
+    // 描画ヘルパー：餃子
+    function drawGyoza(x, y) {
+        ctx.save();
+        ctx.translate(x, y);
+        // 焼き目
+        ctx.fillStyle = '#8b4513';
+        ctx.fillRect(-20, -10, 40, 20);
+        // 皮
+        ctx.fillStyle = isGolden ? '#ffd700' : '#f5deb3';
+        ctx.beginPath();
+        ctx.arc(0, 0, 30, Math.PI / 2, -Math.PI / 2); // 半月型
+        ctx.lineTo(-20, -30);
+        ctx.lineTo(-20, 30);
+        ctx.fill();
+        ctx.shadowColor = isGolden ? '#ffaa00' : 'transparent';
+        ctx.shadowBlur = isGolden ? 20 : 0;
+        ctx.restore();
+    }
+
+    // ゲームループ
+    function loop() {
+        frames++;
+        
+        // 画面揺れ（爽快感）
+        ctx.save();
+        if (shakeFactor > 0) {
+            ctx.translate(Math.random() * shakeFactor - shakeFactor/2, Math.random() * shakeFactor - shakeFactor/2);
+            shakeFactor *= 0.9; // 減衰
+            if (shakeFactor < 0.5) shakeFactor = 0;
+        }
+
+        // 背景クリア（残像効果でスピード感を出す）
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+        ctx.fillRect(0, 0, width, height);
+
+        // 背景の星（ワープエフェクト）
+        ctx.fillStyle = '#fff';
+        stars.forEach(star => {
+            ctx.fillRect(star.x, star.y, star.speed * (isGolden ? 3 : 1), 2);
+            star.x -= star.speed * (isGolden ? 3 : 1);
+            if (star.x < 0) {
+                star.x = width;
+                star.y = Math.random() * height;
+            }
+        });
+
+        // オート連射（ラー油キャノン）
+        if (frames % (isGolden ? 2 : 5) === 0) {
+            bullets.push({ x: player.x + 20, y: player.y, vx: isGolden ? 40 : 25, vy: 0 });
+            if (isGolden) {
+                bullets.push({ x: player.x + 20, y: player.y, vx: 35, vy: 5 });
+                bullets.push({ x: player.x + 20, y: player.y, vx: 35, vy: -5 });
+            }
+        }
+
+        // 弾の更新と描画
+        ctx.fillStyle = isGolden ? '#00ffff' : '#ff0000';
+        for (let i = bullets.length - 1; i >= 0; i--) {
+            let b = bullets[i];
+            b.x += b.vx;
+            b.y += b.vy;
+            ctx.fillRect(b.x, b.y, 40, 5);
+            if (b.x > width) bullets.splice(i, 1);
+        }
+
+        // 敵の生成（モヤシ）
+        if (frames % 10 === 0) {
+            enemies.push({ x: width, y: Math.random() * height, size: Math.random() * 30 + 20, hp: 1 });
+        }
+
+        // 敵の更新と描画
+        ctx.fillStyle = '#adff2f'; // モヤシ色
+        for (let i = enemies.length - 1; i >= 0; i--) {
+            let e = enemies[i];
+            e.x -= (isGolden ? 15 : 10);
+            
+            // モヤシの描画
+            ctx.beginPath();
+            ctx.arc(e.x, e.y, e.size/2, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 衝突判定
+            for (let j = bullets.length - 1; j >= 0; j--) {
+                let b = bullets[j];
+                const dist = Math.hypot(b.x - e.x, b.y - e.y);
+                if (dist < e.size) {
+                    bullets.splice(j, 1);
+                    e.hp--;
+                    if (e.hp <= 0) {
+                        // 爆発エフェクト
+                        for (let k = 0; k < 15; k++) {
+                            particles.push({
+                                x: e.x, y: e.y,
+                                vx: (Math.random() - 0.5) * 20,
+                                vy: (Math.random() - 0.5) * 20,
+                                life: 1.0
+                            });
+                        }
+                        enemies.splice(i, 1);
+                        score += Math.floor(Math.random() * 500000) + 1000000; // インフレスコア
+                        scoreEl.innerText = 'SCORE: ' + score.toLocaleString();
+                        shakeFactor = 15; // 敵撃破で画面揺れ
+                        break;
+                    }
+                }
+            }
+            if (e && e.x < -100) enemies.splice(i, 1);
+        }
+
+        // パーティクルの更新と描画
+        for (let i = particles.length - 1; i >= 0; i--) {
+            let p = particles[i];
+            p.x += p.vx;
+            p.y += p.vy;
+            p.life -= 0.05;
+            ctx.fillStyle = `rgba(255, 165, 0, ${p.life})`;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, Math.random() * 10 + 2, 0, Math.PI * 2);
+            ctx.fill();
+            if (p.life <= 0) particles.splice(i, 1);
+        }
+
+        // プレイヤー描画
+        drawGyoza(player.x, player.y);
+
+        ctx.restore();
+        requestAnimationFrame(loop);
+    }
+
+    // ゲーム開始
+    loop();
+</script>
+
+</body>
+</html>
